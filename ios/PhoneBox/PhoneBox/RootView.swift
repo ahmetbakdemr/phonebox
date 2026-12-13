@@ -49,7 +49,7 @@ private struct PanelScreen: View {
     @StateObject private var usbStatus = USBStatus()
 
     var body: some View {
-        PanelBody(computer: computer, others: pairing.others, preferred: pairing.preferredID, status: usbStatus)
+        PanelBody(computer: computer, others: pairing.others, preferred: pairing.pickElsewhere, status: usbStatus)
             .id(PanelIdentity(shown: computer, pick: pairing.preferredID, paired: pairing.computers))
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .ignoresSafeArea(.all)
@@ -67,12 +67,12 @@ private struct PanelScreen: View {
 private struct PanelBody: View {
     let computer: PairedComputer
     let others: [PairedComputer]
-    let preferred: String?
+    let preferred: PairedComputer?
     let status: USBStatus
     @EnvironmentObject private var pairing: PairingStore
     @StateObject private var usb: USBLink
 
-    init(computer: PairedComputer, others: [PairedComputer], preferred: String?, status: USBStatus) {
+    init(computer: PairedComputer, others: [PairedComputer], preferred: PairedComputer?, status: USBStatus) {
         self.computer = computer
         self.others = others
         self.preferred = preferred
