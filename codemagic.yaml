@@ -6,11 +6,30 @@ workflows:
     environment:
       xcode: latest
     scripts:
-      - name: Build Official iOS Project
+      - name: Enable Fullscreen Edge-to-Edge and Build
         script: |
           set -e
           brew install xcodegen
           
+          # SwiftUI icindeki WebView veya ana gorunumu ekranin en ucuna kadar genislet
+          find ios/PhoneBox -name "*.swift" -exec sed -i '' 's/\.ignoresSafeArea()/\.ignoresSafeArea(.all)/g' {} +
+          find ios/PhoneBox -name "*.swift" -exec sed -i '' 's/WindowGroup {/WindowGroup { /g' {} +
+          
+          # Eger hic ignoresSafeArea yoksa WebView veya ContentView sonuna ekle
+          python3 -c '
+          import glob, re
+          for path in glob.glob("ios/PhoneBox/**/*.swift", recursive=True):
+              with open(path, "r") as f:
+                  content = f.read()
+              if "WKWebView" in content or "WebView" in content:
+                  if "ignoresSafeArea" not in content and "body: some View" in content:
+                      content = re.sub(r"(var body: some View\s*\{)", r"\1\n        Group {", content, count=1)
+                      idx = content.rfind("}")
+                      content = content[:idx] + "        }.ignoresSafeArea(.all).statusBarHidden(true)\n" + content[idx:]
+                      with open(path, "w") as f:
+                          f.write(content)
+          '
+
           cd ios/PhoneBox
           xcodegen generate
           
