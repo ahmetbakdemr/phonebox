@@ -6,33 +6,42 @@ workflows:
     environment:
       xcode: latest
     scripts:
-      - name: Enable Fullscreen Edge-to-Edge and Build
+      - name: Patch Fullscreen UI and Build iOS App
         script: |
           set -e
           brew install xcodegen
-          
-          # SwiftUI icindeki WebView veya ana gorunumu ekranin en ucuna kadar genislet
-          find ios/PhoneBox -name "*.swift" -exec sed -i '' 's/\.ignoresSafeArea()/\.ignoresSafeArea(.all)/g' {} +
-          find ios/PhoneBox -name "*.swift" -exec sed -i '' 's/WindowGroup {/WindowGroup { /g' {} +
-          
-          # Eger hic ignoresSafeArea yoksa WebView veya ContentView sonuna ekle
-          python3 -c '
-          import glob, re
-          for path in glob.glob("ios/PhoneBox/**/*.swift", recursive=True):
-              with open(path, "r") as f:
-                  content = f.read()
-              if "WKWebView" in content or "WebView" in content:
-                  if "ignoresSafeArea" not in content and "body: some View" in content:
-                      content = re.sub(r"(var body: some View\s*\{)", r"\1\n        Group {", content, count=1)
-                      idx = content.rfind("}")
-                      content = content[:idx] + "        }.ignoresSafeArea(.all).statusBarHidden(true)\n" + content[idx:]
-                      with open(path, "w") as f:
-                          f.write(content)
-          '
+
+          # 1. Web arayuzune viewport-fit=cover ekleyerek ust boslugu kaldir
+          HTML_FILE="android/app/src/main/assets/www/index.html"
+          if [ -f "$HTML_FILE" ]; then
+            sed -i '' 's/initial-scale=1.0/initial-scale=1.0, viewport-fit=cover/g' "$HTML_FILE"
+            sed -i '' 's/<\/head>/<style>html,body{margin:0!important;padding:0!important;height:100vh!important;overflow:hidden!important;}<\/style><\/head>/g' "$HTML_FILE"
+          fi
 
           cd ios/PhoneBox
+
+          # 2. SwiftUI gorunumlerinin guvenli alan (safe area) boslugunu kaldir
+          find . -name "*.swift" -exec sed -i '' 's/\.ignoresSafeArea()/\.ignoresSafeArea(.all)/g' {} +
+
+          # 3. project.yml icinden iPadOS ust durum cubugunu ve coklu gorev barini gizle
+          python3 -c '
+          with open("project.yml", "r") as f:
+              text = f.read()
+          addition = """
+                  INFOPLIST_KEY_UIStatusBarHidden: YES
+                  INFOPLIST_KEY_UIViewControllerBasedStatusBarAppearance: NO
+                  INFOPLIST_KEY_UIRequiresFullScreen: YES
+          """
+          if "GENERATE_INFOPLIST_FILE: YES" in text:
+              text = text.replace("GENERATE_INFOPLIST_FILE: YES", "GENERATE_INFOPLIST_FILE: YES" + addition)
+          else:
+              text = text.replace("base:", "base:" + addition, 1)
+          with open("project.yml", "w") as f:
+              f.write(text)
+          '
+
           xcodegen generate
-          
+
           xcodebuild -project PhoneBox.xcodeproj \
             -scheme PhoneBox \
             -configuration Release \
@@ -41,9 +50,7 @@ workflows:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            DEVELOPMENT_TEAM="" \
-            INFOPLIST_KEY_UIStatusBarHidden=YES \
-            INFOPLIST_KEY_UIViewControllerBasedStatusBarAppearance=NO
+            DEVELOPMENT_TEAM=""
 
       - name: Verify Bundle and Package IPA
         script: |
