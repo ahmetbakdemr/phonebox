@@ -6,21 +6,51 @@ workflows:
     environment:
       xcode: latest
     scripts:
-      - name: Build Unsigned App
+      - name: Find and Build Unsigned App
         script: |
-          cd ios/PhoneBox
-          xcodebuild -scheme PhoneBox \
-            -configuration Release \
-            -sdk iphoneos \
-            -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY="" \
-            DEVELOPMENT_TEAM=""
+          set -e
+          echo "Klasör yapısı taranıyor..."
+          find . -maxdepth 4 \( -name "*.xcworkspace" -o -name "*.xcodeproj" -o -name "Package.swift" \)
+          
+          PROJ_PATH=$(find . -maxdepth 4 -name "*.xcodeproj" | head -n 1)
+          if [ -n "$PROJ_PATH" ]; then
+            PROJ_DIR=$(dirname "$PROJ_PATH")
+            PROJ_FILE=$(basename "$PROJ_PATH")
+            cd "$PROJ_DIR"
+            SCHEME=$(xcodebuild -list -project "$PROJ_FILE" | awk '/Schemes:/{getline; print $1}' | head -n 1)
+            echo "Bulunan Proje: $PROJ_FILE | Scheme: $SCHEME"
+            xcodebuild -project "$PROJ_FILE" \
+              -scheme "$SCHEME" \
+              -configuration Release \
+              -sdk iphoneos \
+              -derivedDataPath "$CM_BUILD_DIR/build" \
+              CODE_SIGNING_ALLOWED=NO \
+              CODE_SIGNING_REQUIRED=NO \
+              CODE_SIGN_IDENTITY="" \
+              DEVELOPMENT_TEAM=""
+          else
+            PKG_PATH=$(find . -maxdepth 4 -name "Package.swift" | head -n 1)
+            PKG_DIR=$(dirname "$PKG_PATH")
+            cd "$PKG_DIR"
+            SCHEME=$(xcodebuild -list | awk '/Schemes:/{getline; print $1}' | head -n 1)
+            echo "Bulunan Paket: $PKG_DIR | Scheme: $SCHEME"
+            xcodebuild -scheme "$SCHEME" \
+              -configuration Release \
+              -sdk iphoneos \
+              -derivedDataPath "$CM_BUILD_DIR/build" \
+              CODE_SIGNING_ALLOWED=NO \
+              CODE_SIGNING_REQUIRED=NO \
+              CODE_SIGN_IDENTITY="" \
+              DEVELOPMENT_TEAM=""
+          fi
+
       - name: Package IPA
         script: |
+          set -e
+          APP_PATH=$(find "$CM_BUILD_DIR/build" -name "*.app" | head -n 1)
+          echo "Bulunan App: $APP_PATH"
           mkdir -p Payload
-          cp -r ios/PhoneBox/build/Build/Products/Release-iphoneos/PhoneBox.app Payload/
+          cp -r "$APP_PATH" Payload/
           zip -r PhoneBox-unsigned.ipa Payload
     artifacts:
       - PhoneBox-unsigned.ipa
