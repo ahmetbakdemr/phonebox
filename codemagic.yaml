@@ -22,15 +22,14 @@ workflows:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            DEVELOPMENT_TEAM=""
+            DEVELOPMENT_TEAM="" \
+            INFOPLIST_KEY_UIStatusBarHidden=YES \
+            INFOPLIST_KEY_UIViewControllerBasedStatusBarAppearance=NO
 
       - name: Verify Bundle and Package IPA
         script: |
           set -e
           APP_PATH=$(find "$CM_BUILD_DIR/build" -name "*.app" | head -n 1)
-          echo "Kontrol ediliyor: $APP_PATH/www"
-          ls -la "$APP_PATH/www/index.html"
-          
           mkdir -p Payload
           cp -r "$APP_PATH" Payload/
           zip -r PhoneBox-unsigned.ipa Payload
