@@ -6,14 +6,26 @@ workflows:
     environment:
       xcode: latest
     scripts:
-      - name: Generate iOS App Project and Build IPA
+      - name: Build PhoneBox iOS App
         script: |
           set -e
           brew install xcodegen
           
+          echo "=== ios/PhoneBox icerigi ==="
+          find ios/PhoneBox -maxdepth 4
+          
           mkdir -p ios/PhoneBoxApp/Sources
           
-          cat << 'EOF' > ios/PhoneBoxApp/Sources/PhoneBoxApp.swift
+          # Depoda hazir App giris dosyasi varsa onu kopyala, yoksa olustur
+          APP_ENTRY=$(find ios/PhoneBox -name "*App.swift" | head -n 1)
+          if [ -n "$APP_ENTRY" ]; then
+            echo "Hazir App dosyasi bulundu: $APP_ENTRY"
+            cp -r $(dirname "$APP_ENTRY")/*.swift ios/PhoneBoxApp/Sources/
+          else
+            # PhoneBoxKit icindeki public View adini otomatik bul
+            ROOT_VIEW=$(grep -rn "public struct .*: View" ios/PhoneBox | head -n 1 | sed -E 's/.*public struct ([A-Za-z0-9_]+).*/\1/')
+            echo "Bulunan Ana Gorunum: $ROOT_VIEW"
+            cat << EOF > ios/PhoneBoxApp/Sources/PhoneBoxApp.swift
           import SwiftUI
           import PhoneBoxKit
 
@@ -21,11 +33,12 @@ workflows:
           struct PhoneBoxApp: App {
               var body: some Scene {
                   WindowGroup {
-                      ContentView()
+                      ${ROOT_VIEW:-ContentView}()
                   }
               }
           }
           EOF
+          fi
 
           cat << 'EOF' > ios/PhoneBoxApp/project.yml
           name: PhoneBox
