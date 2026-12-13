@@ -32,21 +32,16 @@ struct RootView: View {
     }
 }
 
-/// What the panel's client is built from; when any of it changes, the panel and its client are built again.
 private struct PanelIdentity: Hashable {
     let shown: PairedComputer
-    let pick: String?
+    let pick: String
     let paired: [PairedComputer]
 }
 
-/// The cable state of the current panel, for the options sheet, which outlives any one panel.
 private final class USBStatus: ObservableObject {
     @Published var isConnected = false
 }
 
-/// The panel shares the screen with a toolbar for the paired computers: details, switching, pairing and Forget.
-/// The toolbar and its sheets stay put while the panel under them is built again, so a switch of computers never
-/// closes the options sheet or loses a pairing link being entered there.
 private struct PanelScreen: View {
     let computer: PairedComputer
     @EnvironmentObject private var pairing: PairingStore
@@ -54,28 +49,16 @@ private struct PanelScreen: View {
     @StateObject private var usbStatus = USBStatus()
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Spacer(minLength: 0)
-                Button {
-                    showingOptions = true
-                } label: {
-                    Image(systemName: "ellipsis.circle")
-                        .font(.system(size: 19))
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
-                }
-                .accessibilityLabel("Paired computers")
-            }
-            .padding(.horizontal, 4)
-            .background(.bar)
-            // A new identity builds the panel again with a fresh client and USB link: switching computers (a page with
-            // that computer's layout), pairing or forgetting one (the others to ask), pairing the same computer again
-            // (new addresses or token), or a new pick (the computer to go back to, even when the pick is the computer
-            // already on screen). An outstanding probe or pick check of the old client is discarded.
-            PanelBody(computer: computer, others: pairing.others, preferred: pairing.pickElsewhere, status: usbStatus)
+        ZStack {
+            PanelBody(computer: computer, others: pairing.others, preferred: pairing.preferredID, status: usbStatus)
                 .id(PanelIdentity(shown: computer, pick: pairing.preferredID, paired: pairing.computers))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .ignoresSafeArea(.all)
+        }
+        .ignoresSafeArea(.all)
+        .statusBar(hidden: true)
+        .onLongPressGesture(minimumDuration: 1.0) {
+            showingOptions = true
         }
         .sheet(isPresented: $showingOptions) {
             ComputerOptionsView(computer: computer, usb: usbStatus)
@@ -84,16 +67,15 @@ private struct PanelScreen: View {
     }
 }
 
-/// The part built again with each identity: the WebView, its client and the USB link.
 private struct PanelBody: View {
     let computer: PairedComputer
     let others: [PairedComputer]
-    let preferred: PairedComputer?
+    let preferred: String
     let status: USBStatus
     @EnvironmentObject private var pairing: PairingStore
     @StateObject private var usb: USBLink
 
-    init(computer: PairedComputer, others: [PairedComputer], preferred: PairedComputer?, status: USBStatus) {
+    init(computer: PairedComputer, others: [PairedComputer], preferred: String, status: USBStatus) {
         self.computer = computer
         self.others = others
         self.preferred = preferred
@@ -110,6 +92,7 @@ private struct PanelBody: View {
             onSwitch: { from, found in pairing.follow(from: from, to: found.id) },
             onSelect: { id in pairing.choose(id, from: computer.id) }
         )
+        .ignoresSafeArea(.all)
         .onReceive(usb.$isConnected) { status.isConnected = $0 }
     }
 }
@@ -162,7 +145,6 @@ private struct ComputerOptionsView: View {
                         }
                     }
                     .onDelete { offsets in
-                        // offsets point into the list as it is now: turn them into ids before anything is removed
                         pairing.forget(Set(offsets.map { pairing.computers[$0].id }))
                     }
                     Button {
@@ -173,7 +155,7 @@ private struct ComputerOptionsView: View {
                 } header: {
                     Text("Computers")
                 } footer: {
-                    Text("Tap a computer to show it. When it hasn't answered for 30 seconds, PhoneBox shows another paired computer that answers, and goes back to yours once it answers again. Pair each operating system of a dual-boot PC once (Windows and macOS run separate agents), and the panel follows whichever is running.")
+                    Text("Tap a computer to show it. When it hasn't answered for 30 seconds, PhoneBox shows another paired computer that answers, and goes back to your pick once it answers.")
                 }
                 Section("This computer") {
                     InfoRow("Name", value: computer.name)
@@ -190,7 +172,7 @@ private struct ComputerOptionsView: View {
                 Section {
                     InfoRow("USB cable", value: usb.isConnected ? "Connected" : "Not connected")
                 } footer: {
-                    Text("The desktop agent carries the cable link automatically; keep it running. USB reuses this pairing's certificate and token, so no Wi-Fi network is needed once the app is paired.")
+                    Text("The desktop agent carries the cable link automatically; keep it running. USB reuses this pairing's certificate and token, so no Wi-Fi pairing is needed.")
                 }
                 Section {
                     Button("Forget this computer", role: .destructive) {
