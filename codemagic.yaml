@@ -6,49 +6,70 @@ workflows:
     environment:
       xcode: latest
     scripts:
-      - name: Find and Build Unsigned App
+      - name: Generate iOS App Project and Build IPA
         script: |
           set -e
-          echo "Klasör yapısı taranıyor..."
-          find . -maxdepth 4 \( -name "*.xcworkspace" -o -name "*.xcodeproj" -o -name "Package.swift" \)
+          brew install xcodegen
           
-          PROJ_PATH=$(find . -maxdepth 4 -name "*.xcodeproj" | head -n 1)
-          if [ -n "$PROJ_PATH" ]; then
-            PROJ_DIR=$(dirname "$PROJ_PATH")
-            PROJ_FILE=$(basename "$PROJ_PATH")
-            cd "$PROJ_DIR"
-            SCHEME=$(xcodebuild -list -project "$PROJ_FILE" | awk '/Schemes:/{getline; print $1}' | head -n 1)
-            echo "Bulunan Proje: $PROJ_FILE | Scheme: $SCHEME"
-            xcodebuild -project "$PROJ_FILE" \
-              -scheme "$SCHEME" \
-              -configuration Release \
-              -sdk iphoneos \
-              -derivedDataPath "$CM_BUILD_DIR/build" \
-              CODE_SIGNING_ALLOWED=NO \
-              CODE_SIGNING_REQUIRED=NO \
-              CODE_SIGN_IDENTITY="" \
-              DEVELOPMENT_TEAM=""
-          else
-            PKG_PATH=$(find . -maxdepth 4 -name "Package.swift" | head -n 1)
-            PKG_DIR=$(dirname "$PKG_PATH")
-            cd "$PKG_DIR"
-            SCHEME=$(xcodebuild -list | awk '/Schemes:/{getline; print $1}' | head -n 1)
-            echo "Bulunan Paket: $PKG_DIR | Scheme: $SCHEME"
-            xcodebuild -scheme "$SCHEME" \
-              -configuration Release \
-              -sdk iphoneos \
-              -derivedDataPath "$CM_BUILD_DIR/build" \
-              CODE_SIGNING_ALLOWED=NO \
-              CODE_SIGNING_REQUIRED=NO \
-              CODE_SIGN_IDENTITY="" \
-              DEVELOPMENT_TEAM=""
-          fi
+          mkdir -p ios/PhoneBoxApp/Sources
+          
+          cat << 'EOF' > ios/PhoneBoxApp/Sources/PhoneBoxApp.swift
+          import SwiftUI
+          import PhoneBoxKit
+
+          @main
+          struct PhoneBoxApp: App {
+              var body: some Scene {
+                  WindowGroup {
+                      ContentView()
+                  }
+              }
+          }
+          EOF
+
+          cat << 'EOF' > ios/PhoneBoxApp/project.yml
+          name: PhoneBox
+          options:
+            bundleIdPrefix: com.ersinkoc
+            deploymentTarget:
+              iOS: "16.0"
+          packages:
+            PhoneBoxKit:
+              path: ../PhoneBox/PhoneBoxKit
+          targets:
+            PhoneBox:
+              type: application
+              platform: iOS
+              sources: [Sources]
+              dependencies:
+                - package: PhoneBoxKit
+              settings:
+                base:
+                  GENERATE_INFOPLIST_FILE: YES
+                  INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+                  INFOPLIST_KEY_UILaunchScreen_Generation: YES
+                  INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+                  INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: "UIInterfaceOrientationPortrait"
+                  INFOPLIST_KEY_NSLocalNetworkUsageDescription: "PhoneBox bilgisayara baglanmak icin yerel agi kullanir."
+          EOF
+
+          cd ios/PhoneBoxApp
+          xcodegen generate
+          
+          xcodebuild -project PhoneBox.xcodeproj \
+            -scheme PhoneBox \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath "$CM_BUILD_DIR/build" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM=""
 
       - name: Package IPA
         script: |
           set -e
           APP_PATH=$(find "$CM_BUILD_DIR/build" -name "*.app" | head -n 1)
-          echo "Bulunan App: $APP_PATH"
           mkdir -p Payload
           cp -r "$APP_PATH" Payload/
           zip -r PhoneBox-unsigned.ipa Payload
