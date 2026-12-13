@@ -5,13 +5,28 @@ workflows:
     max_build_duration: 30
     environment:
       xcode: latest
+      node: latest
     scripts:
-      - name: Build PhoneBox iOS App
+      - name: Inspect and Build Web/iOS Assets
+        script: |
+          set -e
+          echo "=== Depo yapisi ve scriptler ==="
+          ls -la
+          ls -la scripts/ || true
+          ls -la ios/ || true
+          ls -la ios/PhoneBox/ || true
+          
+          # Web arayuzu varsa derle (package.json kontrolu)
+          if [ -f "package.json" ]; then
+            npm install
+            npm run build || true
+          fi
+
+      - name: Build PhoneBox iOS App with Resources
         script: |
           set -e
           brew install xcodegen
           
-          # PhoneBoxKit haric tum gercek iOS uygulama dosyalarini eksiksiz kopyala
           mkdir -p ios/PhoneBoxApp/AppSources
           rsync -av --exclude='PhoneBoxKit' --exclude='.*' ios/PhoneBox/ ios/PhoneBoxApp/AppSources/
 
