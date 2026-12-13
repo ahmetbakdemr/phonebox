@@ -50,8 +50,8 @@ private struct PanelScreen: View {
 
     var body: some View {
         ZStack {
-            PanelBody(computer: computer, others: pairing.others, preferred: pairing.preferredID, status: usbStatus)
-                .id(PanelIdentity(shown: computer, pick: pairing.preferredID, paired: pairing.computers))
+            PanelBody(computer: computer, others: pairing.others, preferred: pairing.preferredID ?? "", status: usbStatus)
+                .id(PanelIdentity(shown: computer, pick: pairing.preferredID ?? "", paired: pairing.computers))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .ignoresSafeArea(.all)
         }
