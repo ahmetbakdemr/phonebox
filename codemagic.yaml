@@ -6,24 +6,61 @@ workflows:
     environment:
       xcode: latest
     scripts:
-      - name: Patch Fullscreen UI and Build iOS App
+      - name: Patch SwiftUI Fullscreen Edge-to-Edge
         script: |
           set -e
           brew install xcodegen
 
-          # 1. Web arayuzune viewport-fit=cover ekleyerek ust boslugu kaldir
-          HTML_FILE="android/app/src/main/assets/www/index.html"
-          if [ -f "$HTML_FILE" ]; then
-            sed -i '' 's/initial-scale=1.0/initial-scale=1.0, viewport-fit=cover/g' "$HTML_FILE"
-            sed -i '' 's/<\/head>/<style>html,body{margin:0!important;padding:0!important;height:100vh!important;overflow:hidden!important;}<\/style><\/head>/g' "$HTML_FILE"
-          fi
+          # 1. HTML viewport-fit=cover ekle ki web arayuzu en ust piksele kadar uzasin
+          python3 -c '
+          import glob
+          for path in glob.glob("**/www/index.html", recursive=True):
+              with open(path, "r", encoding="utf-8") as f:
+                  s = f.read()
+              if "viewport-fit=cover" not in s:
+                  s = s.replace("user-scalable=no", "user-scalable=no, viewport-fit=cover")
+                  if "viewport-fit=cover" not in s:
+                      s = s.replace("initial-scale=1.0", "initial-scale=1.0, viewport-fit=cover")
+              with open(path, "w", encoding="utf-8") as f:
+                  f.write(s)
+              print("HTML guncellendi:", path)
+          '
 
           cd ios/PhoneBox
 
-          # 2. SwiftUI gorunumlerinin guvenli alan (safe area) boslugunu kaldir
-          find . -name "*.swift" -exec sed -i '' 's/\.ignoresSafeArea()/\.ignoresSafeArea(.all)/g' {} +
+          # 2. SwiftUI dosyalarindaki WebView ve ana gorunumu ekranin en ucuna kadar genislet
+          python3 -c '
+          import glob, re
 
-          # 3. project.yml icinden iPadOS ust durum cubugunu ve coklu gorev barini gizle
+          for path in glob.glob("**/*.swift", recursive=True):
+              with open(path, "r", encoding="utf-8") as f:
+                  code = f.read()
+              orig = code
+
+              # Mevcut ignoresSafeArea ifadelerini .all yap
+              code = re.sub(r"\.ignoresSafeArea\([^)]*\)", ".ignoresSafeArea(.all)", code)
+
+              # WebView cagirilan yere ignoresSafeArea(.all) ve statusBar(hidden: true) ekle
+              code = re.sub(
+                  r"(PanelWebView\([^)]*\)|WebView\([^)]*\))",
+                  r"\1.ignoresSafeArea(.all).statusBar(hidden: true)",
+                  code
+              )
+
+              # WKWebView icinde safe area kaydirmasini ve opak siyah arka plani kapat
+              if "WKWebView(" in code and "contentInsetAdjustmentBehavior" not in code:
+                  code = code.replace(
+                      "return webView",
+                      "webView.scrollView.contentInsetAdjustmentBehavior = .never\n        webView.isOpaque = false\n        webView.backgroundColor = .clear\n        webView.scrollView.backgroundColor = .clear\n        return webView"
+                  )
+
+              if code != orig:
+                  with open(path, "w", encoding="utf-8") as f:
+                      f.write(code)
+                  print("Swift guncellendi:", path)
+          '
+
+          # 3. Info.plist icinde sistem durum cubugunu tamamen gizle
           python3 -c '
           with open("project.yml", "r") as f:
               text = f.read()
@@ -61,3 +98,4 @@ workflows:
           zip -r PhoneBox-unsigned.ipa Payload
     artifacts:
       - PhoneBox-unsigned.ipa
+
