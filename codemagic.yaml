@@ -5,60 +5,13 @@ workflows:
     max_build_duration: 30
     environment:
       xcode: latest
-      node: latest
     scripts:
-      - name: Inspect and Build Web/iOS Assets
-        script: |
-          set -e
-          echo "=== Depo yapisi ve scriptler ==="
-          ls -la
-          ls -la scripts/ || true
-          ls -la ios/ || true
-          ls -la ios/PhoneBox/ || true
-          
-          # Web arayuzu varsa derle (package.json kontrolu)
-          if [ -f "package.json" ]; then
-            npm install
-            npm run build || true
-          fi
-
-      - name: Build PhoneBox iOS App with Resources
+      - name: Build Official iOS Project
         script: |
           set -e
           brew install xcodegen
           
-          mkdir -p ios/PhoneBoxApp/AppSources
-          rsync -av --exclude='PhoneBoxKit' --exclude='.*' ios/PhoneBox/ ios/PhoneBoxApp/AppSources/
-
-          cat << 'EOF' > ios/PhoneBoxApp/project.yml
-          name: PhoneBox
-          options:
-            bundleIdPrefix: com.ersinkoc
-            deploymentTarget:
-              iOS: "16.0"
-          packages:
-            PhoneBoxKit:
-              path: ../PhoneBox/PhoneBoxKit
-          targets:
-            PhoneBox:
-              type: application
-              platform: iOS
-              sources:
-                - path: AppSources
-              dependencies:
-                - package: PhoneBoxKit
-              settings:
-                base:
-                  GENERATE_INFOPLIST_FILE: YES
-                  INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
-                  INFOPLIST_KEY_UILaunchScreen_Generation: YES
-                  INFOPLIST_KEY_NSCameraUsageDescription: "QR kod taramak icin kamera erisimi gerekir."
-                  INFOPLIST_KEY_NSLocalNetworkUsageDescription: "Bilgisayara baglanmak icin yerel ag erisimi gerekir."
-                  INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
-                  INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: "UIInterfaceOrientationPortrait"
-          EOF
-
-          cd ios/PhoneBoxApp
+          cd ios/PhoneBox
           xcodegen generate
           
           xcodebuild -project PhoneBox.xcodeproj \
@@ -71,10 +24,13 @@ workflows:
             CODE_SIGN_IDENTITY="" \
             DEVELOPMENT_TEAM=""
 
-      - name: Package IPA
+      - name: Verify Bundle and Package IPA
         script: |
           set -e
           APP_PATH=$(find "$CM_BUILD_DIR/build" -name "*.app" | head -n 1)
+          echo "Kontrol ediliyor: $APP_PATH/www"
+          ls -la "$APP_PATH/www/index.html"
+          
           mkdir -p Payload
           cp -r "$APP_PATH" Payload/
           zip -r PhoneBox-unsigned.ipa Payload
