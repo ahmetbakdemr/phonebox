@@ -11,34 +11,9 @@ workflows:
           set -e
           brew install xcodegen
           
-          echo "=== ios/PhoneBox icerigi ==="
-          find ios/PhoneBox -maxdepth 4
-          
-          mkdir -p ios/PhoneBoxApp/Sources
-          
-          # Depoda hazir App giris dosyasi varsa onu kopyala, yoksa olustur
-          APP_ENTRY=$(find ios/PhoneBox -name "*App.swift" | head -n 1)
-          if [ -n "$APP_ENTRY" ]; then
-            echo "Hazir App dosyasi bulundu: $APP_ENTRY"
-            cp -r $(dirname "$APP_ENTRY")/*.swift ios/PhoneBoxApp/Sources/
-          else
-            # PhoneBoxKit icindeki public View adini otomatik bul
-            ROOT_VIEW=$(grep -rn "public struct .*: View" ios/PhoneBox | head -n 1 | sed -E 's/.*public struct ([A-Za-z0-9_]+).*/\1/')
-            echo "Bulunan Ana Gorunum: $ROOT_VIEW"
-            cat << EOF > ios/PhoneBoxApp/Sources/PhoneBoxApp.swift
-          import SwiftUI
-          import PhoneBoxKit
-
-          @main
-          struct PhoneBoxApp: App {
-              var body: some Scene {
-                  WindowGroup {
-                      ${ROOT_VIEW:-ContentView}()
-                  }
-              }
-          }
-          EOF
-          fi
+          # PhoneBoxKit haric tum gercek iOS uygulama dosyalarini eksiksiz kopyala
+          mkdir -p ios/PhoneBoxApp/AppSources
+          rsync -av --exclude='PhoneBoxKit' --exclude='.*' ios/PhoneBox/ ios/PhoneBoxApp/AppSources/
 
           cat << 'EOF' > ios/PhoneBoxApp/project.yml
           name: PhoneBox
@@ -53,7 +28,8 @@ workflows:
             PhoneBox:
               type: application
               platform: iOS
-              sources: [Sources]
+              sources:
+                - path: AppSources
               dependencies:
                 - package: PhoneBoxKit
               settings:
@@ -61,9 +37,10 @@ workflows:
                   GENERATE_INFOPLIST_FILE: YES
                   INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
                   INFOPLIST_KEY_UILaunchScreen_Generation: YES
+                  INFOPLIST_KEY_NSCameraUsageDescription: "QR kod taramak icin kamera erisimi gerekir."
+                  INFOPLIST_KEY_NSLocalNetworkUsageDescription: "Bilgisayara baglanmak icin yerel ag erisimi gerekir."
                   INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
                   INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: "UIInterfaceOrientationPortrait"
-                  INFOPLIST_KEY_NSLocalNetworkUsageDescription: "PhoneBox bilgisayara baglanmak icin yerel agi kullanir."
           EOF
 
           cd ios/PhoneBoxApp
